@@ -96,7 +96,7 @@ Dans le projet : « Project configuration », puis « Environment variables », 
 
 - **SECRET** (obligatoire, cochez « secret » si proposé) : résultat de `openssl rand -hex 32`. Sans elle, la connexion et la création de compte répondent par une erreur. Si vous la changez plus tard, tout le monde devra se reconnecter.
 - **ALLOW_SIGNUP** : `0`. Seule la première organisation peut s'inscrire ; l'administrateur crée ensuite les comptes.
-- **ANTHROPIC_API_KEY** (facultatif) : active l'agent à modèle de langage. Sans elle, un agent à règles répond (taille d'échantillon, PAR30, définitions). Ajoutez `ANTHROPIC_MODEL` (défaut : `claude-sonnet-5-5`) si vous voulez un autre modèle.
+- **GEMINI_API_KEY** (facultatif) : active l'agent à modèle de langage. Sans elle, un agent à règles répond (taille d'échantillon, PAR30, définitions). Ajoutez `GEMINI_MODEL` (défaut : `gemini-3.5-flash-lite`) si vous voulez un autre modèle.
 - **LLM_BUDGET_MS** (facultatif) : temps maximal accordé au modèle, 25000 par défaut. Passé ce délai, l'agent à règles répond à sa place.
 - **MIN_ROWS** : `30`. Nombre minimal de lignes pour un résultat jugé fiable.
 - **SMTP_HOST, SMTP_PORT, SMTP_TLS, SMTP_USER, SMTP_PASS, SMTP_FROM, BASE_URL** (facultatifs) : notifications par e-mail. Les messages ne contiennent que la référence du dossier et son état, jamais le montant, le risque ni la note.
@@ -111,7 +111,7 @@ Après chaque modification : « Deploys », puis « Trigger deploy ». Les nouve
 ## 10. Vérifier le site et créer l'administrateur
 
 1. Ouvrez `https://NOM-DU-SITE.netlify.app/api/health`. Réponse attendue : `{"status":"ok","version":"2.1-netlify"}`
-2. Créez l'administrateur (une seule fois) :
+2. Créez l'administrateur (une seule fois), depuis le téléphone avec `https://NOM-DU-SITE.netlify.app/installer.html`, ou avec cette commande :
 
 ```
 curl -X POST https://NOM-DU-SITE.netlify.app/api/auth/register-org \
@@ -181,7 +181,7 @@ Ce n'est pas inclus. Ce qui est compatible : les mots de passe (même format scr
 
 **Testé** : 17 tests automatiques sur base SQLite simulée (routes, rôles, double validation, détection d'une altération du journal, blocage des connexions, idempotence des envois, agent à règles, agent à modèle simulé et repli) ; compatibilité des mots de passe et des jetons avec le code Python ; test de Welch comparé à scipy (écart inférieur à 1e-9).
 
-**Non testé** : un vrai déploiement sur Netlify, la vraie base Netlify Database (verrous, opérations simultanées, migrations), l'envoi d'e-mails, l'API Anthropic réelle, l'application mobile contre Netlify, la tenue en charge. Après installation, faites cette vérification :
+**Non testé** : un vrai déploiement sur Netlify, la vraie base Netlify Database (verrous, opérations simultanées, migrations), l'envoi d'e-mails, l'API Gemini réelle, l'application mobile contre Netlify, la tenue en charge. Après installation, faites cette vérification :
 
 1. `/api/health` répond.
 2. L'administrateur est créé ; une deuxième inscription est refusée (403).

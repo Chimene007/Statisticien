@@ -72,15 +72,16 @@ await test("agent à règles : taille d'échantillon, PAR30, définition, aide",
 });
 
 await test("agent LLM simulé : appel d'outil puis réponse ; panne -> repli sur les règles", async () => {
-  process.env.ANTHROPIC_API_KEY = "cle-factice";
+  process.env.GEMINI_API_KEY = "cle-factice";
   const real = globalThis.fetch; let calls = 0;
   globalThis.fetch = async (url, init) => {
     calls++;
     const body = JSON.parse(init.body);
-    if (calls === 1) return new Response(JSON.stringify({ stop_reason: "tool_use", content: [{ type: "tool_use", id: "t1", name: "sample_size", input: { confidence: 95, margin: 5 } }] }));
-    const last = body.messages.at(-1).content[0];
-    assert.equal(last.type, "tool_result"); assert.match(last.content, /385/);
-    return new Response(JSON.stringify({ stop_reason: "end_turn", content: [{ type: "text", text: "Il faut 385 personnes." }] }));
+    if (calls === 1) return new Response(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ functionCall: { id: "t1", name: "sample_size", args: { confidence: 95, margin: 5 } }, thoughtSignature: "sig" }] } }] }));
+    assert.equal(body.contents[1].parts[0].thoughtSignature, "sig");
+    const last = body.contents.at(-1).parts[0].functionResponse;
+    assert.equal(last.id, "t1"); assert.equal(last.response.n, 385);
+    return new Response(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "Il faut 385 personnes." }] } }] }));
   };
   try {
     const r = await call("POST", "/api/agent/ask", { token: analyste, body: { question: "combien de personnes interroger ?" } });
@@ -88,7 +89,7 @@ await test("agent LLM simulé : appel d'outil puis réponse ; panne -> repli sur
     globalThis.fetch = async () => new Response("boom", { status: 500 });
     const f = await call("POST", "/api/agent/ask", { token: analyste, body: { question: "taille d'échantillon marge 5" } });
     assert.equal(f.status, 200); assert.equal(f.data.mode, "rules");
-  } finally { globalThis.fetch = real; delete process.env.ANTHROPIC_API_KEY; }
+  } finally { globalThis.fetch = real; delete process.env.GEMINI_API_KEY; }
 });
 
 await test("analyses : enregistrement, idempotence par ref, liste, suppression réservée à l'admin", async () => {

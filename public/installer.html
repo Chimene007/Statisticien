@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Créer l’administrateur</title></head>
+<body style="font-family:sans-serif;max-width:420px;margin:auto;padding:16px">
+<h2>Créer l’administrateur</h2>
+<p>À faire une seule fois, juste après le premier déploiement.</p>
+<form id="f">
+<p><label>Organisation<br><input id="org" required style="width:100%"></label></p>
+<p><label>Adresse e-mail<br><input id="email" type="email" required style="width:100%"></label></p>
+<p><label>Mot de passe (12 caractères ou plus)<br><input id="password" type="password" minlength="12" required style="width:100%"></label></p>
+<button>Créer</button>
+</form>
+<p id="info" role="status"></p>
+<script src="installer.js"></script>
+</body></html>

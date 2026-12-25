@@ -3,7 +3,7 @@ import { env } from "./env.mjs";
 const TYPES = ["image/jpeg", "image/png", "application/pdf"];
 
 export async function extractTable(b, HttpError) {
-  const key = env("ANTHROPIC_API_KEY");
+  const key = env("GEMINI_API_KEY").trim();
   if (!key) throw new HttpError(503, "Lecture des photos et PDF non activée par l’administrateur / Photo and PDF reading is not enabled");
   const { type, data, columns } = b;
   if (!TYPES.includes(type) || typeof data !== "string" || !data || data.length > 5.6e6) throw new HttpError(422, "Fichier non pris en charge ou trop lourd (4 Mo maximum) / Unsupported or too large file (4 MB maximum)");
@@ -13,17 +13,18 @@ export async function extractTable(b, HttpError) {
     (typeof columns === "string" && columns ? " Colonnes attendues : " + columns.slice(0, 200) : "");
   let j;
   try {
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(env("GEMINI_MODEL_LECTURE") || "gemini-3.8-flash") + ":generateContent", {
       method: "POST", signal: AbortSignal.timeout(50000),
-      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: env("ANTHROPIC_MODEL") || "claude-sonnet-5-6", max_tokens: 8000, system,
-        messages: [{ role: "user", content: [{ type: type === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: type, data } }, { type: "text", text: "Recopie le tableau." }] }] }),
+      headers: { "x-goog-api-key": key, "content-type": "application/json" },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, generationConfig: { maxOutputTokens: 24000 },
+        contents: [{ role: "user", parts: [{ inline_data: { mime_type: type, data } }, { text: "Recopie le tableau." }] }] }),
     });
     if (!r.ok) throw new Error(String(r.status));
     j = await r.json();
   } catch { throw new HttpError(502, "La lecture a échoué, réessayez / Reading failed, please retry"); }
-  if (j.stop_reason === "max_tokens") throw new HttpError(422, "Document trop long : envoyez moins de pages / Document too long: send fewer pages");
-  const csv = (j.content || []).map((c) => c.text || "").join("").replace(/```(csv)?/g, "").trim();
+  const c = j.candidates?.[0] || {};
+  if (c.finishReason === "MAX_TOKENS") throw new HttpError(422, "Document trop long : envoyez moins de pages / Document too long: send fewer pages");
+  const csv = (c.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("").replace(/```(csv)?/g, "").trim();
   if (!csv || csv === "AUCUN") throw new HttpError(422, "Aucun tableau trouvé / No table found");
   return { csv };
 }

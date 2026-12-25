@@ -4,9 +4,9 @@ import { env } from "./env.mjs";
 
 const TOOLS = [
   { name: "sample_size", description: "Taille d'échantillon d'une enquête / survey sample size.",
-    input_schema: { type: "object", properties: { confidence: { type: "integer", enum: [90, 95, 99] }, margin: { type: "number", description: "ex. 0.05" } }, required: ["margin"] } },
+    parameters: { type: "object", properties: { confidence: { type: "integer", description: "90, 95 ou 99" }, margin: { type: "number", description: "ex. 0.05" } }, required: ["margin"] } },
   { name: "par30", description: "Portefeuille à risque à 30 jours en % / PAR30 in percent.",
-    input_schema: { type: "object", properties: { total: { type: "number" }, late: { type: "number" } }, required: ["total", "late"] } },
+    parameters: { type: "object", properties: { total: { type: "number" }, late: { type: "number" } }, required: ["total", "late"] } },
 ];
 const SYSTEM = "Tu es un statisticien expert pour décideurs d'Afrique de l'Ouest. Réponds dans la langue de l'utilisateur, simplement. Ne calcule JAMAIS toi-même : appelle les outils. Indique toujours les limites, ne conclus pas à une cause sans protocole adapté, et rappelle que la décision finale est humaine. Si les données manquent, pose une seule question.";
 
@@ -83,28 +83,32 @@ export function rules(q, lang) {
 /** Un appel de fonction Netlify est limité dans le temps : au-delà du budget (LLM_BUDGET_MS, 25 s par défaut ; la limite d’une fonction synchrone est de 60 s), l'agent à règles prend le relais. */
 export async function ask(question, lang = "fr") {
   lang = lang in T ? lang : "fr";
-  const key = env("ANTHROPIC_API_KEY");
+  const key = env("GEMINI_API_KEY").trim();
   if (!key) return { ...rules(question, lang), mode: "rules" };
   const deadline = Date.now() + Number(env("LLM_BUDGET_MS") || 25000);
-  const msgs = [{ role: "user", content: question }];
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(env("GEMINI_MODEL") || "gemini-3.5-flash-lite") + ":generateContent";
+  const contents = [{ role: "user", parts: [{ text: question }] }];
   const used = [];
   try {
     for (let i = 0; i < 4; i++) {
       const left = deadline - Date.now();
       if (left < 500) throw new Error("budget de temps épuisé");
-      const r = await fetch("https://api.anthropic.com/v1/messages", {
+      const r = await fetch(url, {
         method: "POST", signal: AbortSignal.timeout(left),
-        headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model: env("ANTHROPIC_MODEL") || "claude-sonnet-5-5", max_tokens: 1000, system: SYSTEM, tools: TOOLS, messages: msgs }),
+        headers: { "x-goog-api-key": key, "content-type": "application/json" },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents, tools: [{ functionDeclarations: TOOLS }], generationConfig: { maxOutputTokens: 4000 } }),
       });
       if (!r.ok) throw new Error("API " + r.status);
-      const d = await r.json();
-      if (d.stop_reason !== "tool_use") {
-        const text = d.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+      const content = (await r.json()).candidates?.[0]?.content;
+      const parts = content?.parts || [];
+      const calls = parts.filter((p) => p.functionCall);
+      if (!calls.length) {
+        const text = parts.filter((p) => !p.thought).map((p) => p.text || "").join("");
+        if (!text) throw new Error("réponse vide");
         return { answer: text, tool: used.length ? used[used.length - 1] : null, result: null, mode: "llm" };
       }
-      msgs.push({ role: "assistant", content: d.content });
-      msgs.push({ role: "user", content: d.content.filter((b) => b.type === "tool_use").map((b) => { used.push(b.name); return { type: "tool_result", tool_use_id: b.id, content: JSON.stringify(safeTool(b.name, b.input)) }; }) });
+      contents.push(content); // renvoyé tel quel : contient la signature de raisonnement exigée par Gemini
+      contents.push({ role: "user", parts: calls.map(({ functionCall: c }) => { used.push(c.name); return { functionResponse: { ...(c.id ? { id: c.id } : {}), name: c.name, response: safeTool(c.name, c.args || {}) } }; }) });
     }
   } catch (e) {
     console.error("agent LLM indisponible, repli sur l'agent à règles :", e.message);
