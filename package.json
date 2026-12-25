@@ -1,0 +1,13 @@
+{
+  "name": "agent-statisticien-netlify",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent Statisticien Expert — version Netlify (fonction API + Netlify Database)",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "test": "node --disable-warning=ExperimentalWarning tests/run.mjs",
+    "dev": "netlify dev"
+  },
+  "dependencies": {}
+}
