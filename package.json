@@ -9,5 +9,5 @@
     "test": "node --disable-warning=ExperimentalWarning tests/run.mjs",
     "dev": "netlify dev"
   },
-  "dependencies": {}
+  "dependencies": { "@netlify/database": "^0.5.0", "nodemailer": "^7.0.0" }
 }
